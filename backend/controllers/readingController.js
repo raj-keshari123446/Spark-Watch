@@ -110,11 +110,13 @@ export const createReading = async (req, res, next) => {
 // @route   POST /api/readings/import-csv
 export const importCsvReadings = async (req, res, next) => {
   try {
-    const { rows } = req.body; // array of objects: { meterId, readingValue, dateTime, voltage, current, powerFactor, flowRate, pressure }
+    const rawRows = req.body.rows || req.body.readings; // support both 'rows' and 'readings' keys
 
-    if (!Array.isArray(rows) || rows.length === 0) {
-      return sendResponse(res, 400, false, "Please provide an array of CSV row objects in 'rows' field");
+    if (!Array.isArray(rawRows) || rawRows.length === 0) {
+      return sendResponse(res, 400, false, "Please provide an array of reading rows under 'rows' or 'readings' key");
     }
+
+    const rows = rawRows;
 
     const summary = {
       total: rows.length,

@@ -14,6 +14,7 @@ import meterRoutes from "./routes/meterRoutes.js";
 import readingRoutes from "./routes/readingRoutes.js";
 import sustainabilityRoutes from "./routes/sustainabilityRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
+import { simulator } from "./services/simulatorService.js";
 
 dotenv.config();
 
@@ -34,6 +35,8 @@ const io = new Server(server, {
 });
 
 // Attach socket instance to request so controllers can broadcast real-time telemetry if needed
+simulator.setIO(io);
+
 app.use((req, res, next) => {
   req.io = io;
   next();

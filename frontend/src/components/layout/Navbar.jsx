@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import api from '../../services/api';
 import {
   Menu,
   Bell,
@@ -16,8 +17,25 @@ import {
 export default function Navbar({ onMenuClick }) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [recentAlerts, setRecentAlerts] = useState([]);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const fetchRecentAlerts = async () => {
+      try {
+        const res = await api.get('/alerts');
+        if (res.data?.success) {
+          setRecentAlerts(res.data.data.slice(0, 5));
+        }
+      } catch (err) {
+        // silently fallback if unauthenticated
+      }
+    };
+    if (user) {
+      fetchRecentAlerts();
+    }
+  }, [user]);
 
   const handleSignOut = () => {
     logout();
@@ -34,13 +52,15 @@ export default function Navbar({ onMenuClick }) {
       .slice(0, 2);
   };
 
+  const unreadCount = recentAlerts.filter((a) => a.status === 'Unresolved').length;
+
   return (
     <header className="sticky top-0 z-30 flex h-18 w-full items-center justify-between border-b border-emerald-100/70 bg-white/95 px-4 sm:px-6 backdrop-blur-md">
       {/* Left side: Hamburger button + Search */}
       <div className="flex items-center gap-4">
         <button
           onClick={onMenuClick}
-          className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
+          className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden cursor-pointer"
           aria-label="Open sidebar"
         >
           <Menu className="h-5 w-5" />
@@ -71,39 +91,39 @@ export default function Navbar({ onMenuClick }) {
               setShowNotifications(!showNotifications);
               setShowUserMenu(false);
             }}
-            className="relative rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 transition-colors"
+            className="relative rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             <Bell className="h-4.5 w-4.5" />
-            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white shadow-xs">
-              1
-            </span>
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white shadow-xs">
+                {unreadCount}
+              </span>
+            )}
           </button>
 
           {showNotifications && (
             <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-100 bg-white p-4 shadow-xl z-50">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 className="font-semibold text-slate-800 text-sm">System Alerts & Notices</h3>
-                <span className="text-xs text-emerald-600 font-medium hover:underline cursor-pointer">
-                  Mark all as read
-                </span>
+                <Link to="/alerts" onClick={() => setShowNotifications(false)} className="text-xs text-emerald-600 font-medium hover:underline">
+                  View all ({recentAlerts.length})
+                </Link>
               </div>
               <div className="mt-3 space-y-2.5 max-h-72 overflow-y-auto">
-                <div className="flex gap-3 rounded-xl bg-amber-50/60 p-2.5 text-xs">
-                  <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-amber-900">Water Surge on WM-201</p>
-                    <p className="text-slate-600">Flow exceeded 4,500 L on Hostel OH Tank.</p>
-                    <span className="text-[10px] text-slate-400">Live Telemetry</span>
-                  </div>
-                </div>
-                <div className="flex gap-3 rounded-xl bg-emerald-50/60 p-2.5 text-xs">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-emerald-900">Campus Goal Active</p>
-                    <p className="text-slate-600">Net-Zero energy targets monitored live.</p>
-                    <span className="text-[10px] text-slate-400">Target 2026</span>
-                  </div>
-                </div>
+                {recentAlerts.length === 0 ? (
+                  <p className="text-center py-6 text-xs text-slate-400">No active alerts recorded.</p>
+                ) : (
+                  recentAlerts.map((a) => (
+                    <div key={a._id} className="flex gap-3 rounded-xl bg-slate-50 p-2.5 text-xs hover:bg-slate-100/80 transition-colors">
+                      <AlertTriangle className={`h-4 w-4 shrink-0 mt-0.5 ${a.alertType === 'Critical' ? 'text-rose-600' : 'text-amber-500'}`} />
+                      <div>
+                        <p className="font-semibold text-slate-900">{a.title}</p>
+                        <p className="text-slate-600 text-[11px] line-clamp-2">{a.message}</p>
+                        <span className="text-[10px] text-slate-400">{new Date(a.createdAt).toLocaleTimeString()}</span>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
@@ -116,7 +136,7 @@ export default function Navbar({ onMenuClick }) {
               setShowUserMenu(!showUserMenu);
               setShowNotifications(false);
             }}
-            className="flex items-center gap-3 rounded-xl border border-slate-200 p-1.5 sm:px-3 hover:bg-slate-50 transition-colors"
+            className="flex items-center gap-3 rounded-xl border border-slate-200 p-1.5 sm:px-3 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 font-bold text-emerald-700 text-xs">
               {getInitials(user?.name)}
@@ -141,33 +161,21 @@ export default function Navbar({ onMenuClick }) {
                   {user?.role}
                 </span>
               </div>
-              <div className="mt-1 space-y-0.5">
-                <button
-                  onClick={() => {
-                    navigate('/settings');
-                    setShowUserMenu(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50"
+              <div className="py-1">
+                <Link
+                  to="/settings"
+                  onClick={() => setShowUserMenu(false)}
+                  className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
-                  <User className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>My Profile & Settings</span>
-                </button>
-                <button
-                  onClick={() => {
-                    navigate('/targets');
-                    setShowUserMenu(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Saving Targets</span>
-                </button>
+                  <User className="h-4 w-4 text-slate-400" />
+                  <span>Account Settings</span>
+                </Link>
                 <button
                   onClick={handleSignOut}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign out</span>
+                  <LogOut className="h-4 w-4" />
+                  <span>Sign Out</span>
                 </button>
               </div>
             </div>
