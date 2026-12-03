@@ -87,6 +87,14 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
+server.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(`Port ${PORT} is already in use. Stop the other server instance before starting a new one.`);
+    process.exit(1);
+  }
+  throw err;
+});
+
 server.listen(PORT, () => {
   console.log(`Spark Watch backend running on http://localhost:${PORT}`);
 });

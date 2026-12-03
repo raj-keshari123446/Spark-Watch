@@ -1,6 +1,7 @@
 import Reading from "../models/Reading.js";
 import Meter from "../models/Meter.js";
 import Building from "../models/Building.js";
+import { getManagerBuildingIds, isBuildingAllowedForUser, isBuildingScopedRole } from "../middleware/authMiddleware.js";
 import { checkThresholdAndAlert } from "../services/alertService.js";
 import { sendResponse } from "../utils/apiResponse.js";
 
@@ -14,6 +15,12 @@ export const getReadings = async (req, res, next) => {
     if (meterId) query.meterId = meterId.toUpperCase();
     if (meterType) query.meterType = meterType;
     if (isSpike !== undefined) query.isSpike = isSpike === "true";
+
+    if (isBuildingScopedRole(req.user)) {
+      const allowedIds = getManagerBuildingIds(req.user);
+      const allowedMeters = await Meter.find({ building: { $in: allowedIds } }).select("_id");
+      query.meter = { $in: allowedMeters.map((m) => m._id) };
+    }
 
     const skip = (Number(page) - 1) * Number(limit);
     const total = await Reading.countDocuments(query);
@@ -51,6 +58,19 @@ export const createReading = async (req, res, next) => {
     const meter = await Meter.findOne({ meterId: meterId.toUpperCase() });
     if (!meter) {
       return sendResponse(res, 404, false, `Meter not found with ID ${meterId}`);
+    }
+
+    if (req.user?.role === "Resident") {
+      return sendResponse(res, 403, false, "Residents are not authorized to record readings");
+    }
+
+    if (!isBuildingAllowedForUser(req.user, meter.building)) {
+      return sendResponse(
+        res,
+        403,
+        false,
+        "Access denied: you can only record readings for meters in your assigned building(s)"
+      );
     }
 
     const previousReading = meter.lastReading?.value || 0;
@@ -97,6 +117,24 @@ export const createReading = async (req, res, next) => {
       telemetry
     );
 
+    if (req.io) {
+      const payload = {
+        meterId: meter.meterId,
+        meterName: meter.name,
+        meterType: meter.meterType,
+        buildingId: meter.building,
+        readingValue: numReadingValue,
+        previousReading,
+        consumptionDelta: calculatedConsumption,
+        unit: meter.unitOfMeasurement,
+        isSpike,
+        timestamp: reading.dateTime,
+        alert: triggeredAlert || null,
+      };
+      req.io.emit("telemetry-tick", payload);
+      req.io.to(`building-${meter.building}`).emit("building-telemetry", payload);
+    }
+
     return sendResponse(res, 201, true, "Reading recorded successfully", {
       reading,
       triggeredAlert,
@@ -142,6 +180,20 @@ export const importCsvReadings = async (req, res, next) => {
         if (!meter) {
           summary.failedCount++;
           summary.errors.push({ row: rowNum, meterId: row.meterId, reason: "Meter ID not found in database" });
+          continue;
+        }
+
+        if (req.user?.role === "Resident") {
+      return sendResponse(res, 403, false, "Residents are not authorized to record readings");
+    }
+
+    if (!isBuildingAllowedForUser(req.user, meter.building)) {
+          summary.failedCount++;
+          summary.errors.push({
+            row: rowNum,
+            meterId: row.meterId,
+            reason: "Access denied: meter belongs to an unassigned building",
+          });
           continue;
         }
 
@@ -223,10 +275,19 @@ export const getAnalytics = async (req, res, next) => {
     const matchQuery = {};
     if (meterId) matchQuery.meterId = meterId.toUpperCase();
 
+    const isManager = isBuildingScopedRole(req.user);
+    const allowedIds = isManager ? getManagerBuildingIds(req.user) : null;
+
     // If building filtered, find meters of this building
     if (buildingId && buildingId !== "All") {
+      if (isManager && !isBuildingAllowedForUser(req.user, buildingId)) {
+        return sendResponse(res, 403, false, "Access denied: building is not assigned to you");
+      }
       const buildingMeters = await Meter.find({ building: buildingId }).select("_id");
       matchQuery.meter = { $in: buildingMeters.map((m) => m._id) };
+    } else if (isManager) {
+      const allowedMeters = await Meter.find({ building: { $in: allowedIds } }).select("_id");
+      matchQuery.meter = { $in: allowedMeters.map((m) => m._id) };
     }
 
     // Electricity total & water total
@@ -242,7 +303,7 @@ export const getAnalytics = async (req, res, next) => {
     ]);
 
     // Building-wise distribution comparison
-    const buildings = await Building.find().select("name code");
+    const buildings = await Building.find(isManager ? { _id: { $in: allowedIds } } : {}).select("name code");
     const buildingComparison = [];
 
     for (const b of buildings) {
@@ -270,12 +331,70 @@ export const getAnalytics = async (req, res, next) => {
       });
     }
 
+    // Time-series aggregation across ALL matching readings (no pagination truncation)
+    const now = new Date();
+    const isDaily = period === "daily";
+    const lookbackMs = isDaily
+      ? 24 * 60 * 60 * 1000
+      : period === "monthly"
+      ? 30 * 24 * 60 * 60 * 1000
+      : 7 * 24 * 60 * 60 * 1000;
+    const startDate = new Date(now.getTime() - lookbackMs);
+    const dateFormat = isDaily ? "%Y-%m-%d %H:00" : "%Y-%m-%d";
+
+    const timeSeriesRaw = await Reading.aggregate([
+      { $match: { ...matchQuery, dateTime: { $gte: startDate } } },
+      {
+        $group: {
+          _id: {
+            bucket: {
+              $dateToString: {
+                format: dateFormat,
+                date: "$dateTime",
+                timezone: "+05:30",
+              },
+            },
+            meterType: "$meterType",
+          },
+          total: { $sum: "$calculatedConsumption" },
+        },
+      },
+      { $sort: { "_id.bucket": 1 } },
+    ]);
+
+    const bucketMap = new Map();
+    for (const row of timeSeriesRaw) {
+      const bucket = row._id.bucket;
+      if (!bucketMap.has(bucket)) {
+        bucketMap.set(bucket, {
+          bucket,
+          electricityKwh: 0,
+          waterLiters: 0,
+          waterKL: 0,
+        });
+      }
+      const entry = bucketMap.get(bucket);
+      if (row._id.meterType === "Electricity") {
+        entry.electricityKwh = +Number(row.total || 0).toFixed(2);
+      } else if (row._id.meterType === "Water") {
+        const liters = +Number(row.total || 0).toFixed(2);
+        entry.waterLiters = liters;
+        entry.waterKL = +(liters / 1000).toFixed(2);
+      }
+    }
+
+    const timeSeries = Array.from(bucketMap.values()).sort((a, b) =>
+      a.bucket.localeCompare(b.bucket)
+    );
+
     return sendResponse(res, 200, true, "Analytics data retrieved", {
       totalElectricityKwh: elecAgg[0]?.total || 0,
       totalWaterLiters: waterAgg[0]?.total || 0,
       electricityReadingsCount: elecAgg[0]?.count || 0,
       waterReadingsCount: waterAgg[0]?.count || 0,
       buildingComparison,
+      timeSeries,
+      period,
     });
   } catch (error) {
     next(error);
@@ -286,13 +405,20 @@ export const getAnalytics = async (req, res, next) => {
 // @route   GET /api/readings/summary
 export const getConsumptionSummary = async (req, res, next) => {
   try {
+    const baseMatch = {};
+    if (isBuildingScopedRole(req.user)) {
+      const allowedIds = getManagerBuildingIds(req.user);
+      const allowedMeters = await Meter.find({ building: { $in: allowedIds } }).select("_id");
+      baseMatch.meter = { $in: allowedMeters.map((m) => m._id) };
+    }
+
     const totalElectricity = await Reading.aggregate([
-      { $match: { meterType: "Electricity" } },
+      { $match: { ...baseMatch, meterType: "Electricity" } },
       { $group: { _id: null, total: { $sum: "$calculatedConsumption" } } },
     ]);
 
     const totalWater = await Reading.aggregate([
-      { $match: { meterType: "Water" } },
+      { $match: { ...baseMatch, meterType: "Water" } },
       { $group: { _id: null, total: { $sum: "$calculatedConsumption" } } },
     ]);
 

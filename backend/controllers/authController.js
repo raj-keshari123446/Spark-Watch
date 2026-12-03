@@ -1,4 +1,5 @@
 import User from "../models/User.js";
+import Building from "../models/Building.js";
 import { generateToken, sendResponse } from "../utils/apiResponse.js";
 
 // @desc    Register a new user (Resident self-registration only)
@@ -51,12 +52,26 @@ export const register = async (req, res, next) => {
   }
 };
 
+const normalizeBuildings = (assignedBuildings, assignedBuilding) => {
+  let list = [];
+  if (Array.isArray(assignedBuildings)) {
+    list = assignedBuildings.filter(Boolean).map((id) => String(id._id || id));
+  } else if (assignedBuilding) {
+    list = [String(assignedBuilding._id || assignedBuilding)];
+  }
+  const unique = [...new Set(list)];
+  return {
+    assignedBuildings: unique,
+    assignedBuilding: unique[0] || null,
+  };
+};
+
 // @desc    Admin creates a user (Manager or any role)
 // @route   POST /api/auth/admin/create-user
 // @access  Private (Admin only)
 export const adminCreateUser = async (req, res, next) => {
   try {
-    const { name, email, password, role, department, phone, assignedBuilding } = req.body;
+    const { name, email, password, role, department, phone, assignedBuilding, assignedBuildings } = req.body;
 
     if (!name || !email || !password) {
       return sendResponse(res, 400, false, "Please provide name, email, and password");
@@ -76,6 +91,8 @@ export const adminCreateUser = async (req, res, next) => {
       return sendResponse(res, 400, false, "A user already exists with this email");
     }
 
+    const normalized = normalizeBuildings(assignedBuildings, assignedBuilding);
+
     const user = await User.create({
       name,
       email,
@@ -83,7 +100,8 @@ export const adminCreateUser = async (req, res, next) => {
       role,
       department: department || "General",
       phone,
-      assignedBuilding: assignedBuilding || null,
+      assignedBuilding: normalized.assignedBuilding,
+      assignedBuildings: normalized.assignedBuildings,
     });
 
     return sendResponse(res, 201, true, `${role} account created successfully`, {
@@ -93,6 +111,7 @@ export const adminCreateUser = async (req, res, next) => {
       role: user.role,
       department: user.department,
       assignedBuilding: user.assignedBuilding,
+      assignedBuildings: user.assignedBuildings,
     });
   } catch (error) {
     next(error);
@@ -104,7 +123,7 @@ export const adminCreateUser = async (req, res, next) => {
 // @access  Public
 export const login = async (req, res, next) => {
   try {
-    const { email, password, loginRole } = req.body;
+    const { email, password, loginRole, buildingId } = req.body;
 
     if (!email || !password) {
       return sendResponse(res, 400, false, "Please provide email and password");
@@ -139,14 +158,35 @@ export const login = async (req, res, next) => {
       return sendResponse(res, 401, false, "Invalid email or password");
     }
 
+    // Associate selected building for Resident login
+    if (user.role === "Resident") {
+      if (buildingId) {
+        const selectedBuilding = await Building.findById(buildingId);
+        if (!selectedBuilding) {
+          return sendResponse(res, 400, false, "Selected building not found");
+        }
+        user.assignedBuilding = selectedBuilding._id;
+        user.assignedBuildings = [selectedBuilding._id];
+        await user.save();
+      } else if (loginRole === "Resident" && !user.assignedBuilding) {
+        return sendResponse(res, 400, false, "Please select a building before logging in as Resident");
+      }
+    }
+
+    const populatedUser = await User.findById(user._id)
+      .populate("assignedBuilding", "name code")
+      .populate("assignedBuildings", "name code");
+
     const token = generateToken(user._id, user.role);
 
     return sendResponse(res, 200, true, "Login successful", {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      department: user.department,
+      _id: populatedUser._id,
+      name: populatedUser.name,
+      email: populatedUser.email,
+      role: populatedUser.role,
+      department: populatedUser.department,
+      assignedBuilding: populatedUser.assignedBuilding,
+      assignedBuildings: populatedUser.assignedBuildings,
       token,
     });
   } catch (error) {
@@ -159,7 +199,9 @@ export const login = async (req, res, next) => {
 // @access  Private
 export const getMe = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id).populate("assignedBuilding", "name code");
+    const user = await User.findById(req.user._id)
+      .populate("assignedBuilding", "name code")
+      .populate("assignedBuildings", "name code");
     return sendResponse(res, 200, true, "User profile retrieved", user);
   } catch (error) {
     next(error);

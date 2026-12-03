@@ -6,16 +6,16 @@ import {
   getAnalytics,
   getConsumptionSummary,
 } from "../controllers/readingController.js";
-import { protect, authorize } from "../middleware/authMiddleware.js";
+import { protect, authorize, optionalProtect } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
 router.route("/")
-  .get(getReadings)
-  .post(createReading);
+  .get(optionalProtect, getReadings)
+  .post(optionalProtect, createReading);
 
 router.post("/import-csv", protect, authorize("Admin", "Facility Manager"), importCsvReadings);
-router.get("/analytics", getAnalytics);
-router.get("/summary", getConsumptionSummary);
+router.get("/analytics", optionalProtect, getAnalytics);
+router.get("/summary", optionalProtect, getConsumptionSummary);
 
 export default router;

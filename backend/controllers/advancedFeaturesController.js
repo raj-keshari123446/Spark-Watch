@@ -423,8 +423,8 @@ export const getUsageForecast = async (req, res, next) => {
       const recentWindow = dataPoints.slice(-5);
       const avg = recentWindow.reduce((a, b) => a + b, 0) / recentWindow.length;
 
-      // Predict next 7 days
-      const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      // Predict next 7 days (Date.getDay() returns 0=Sun .. 6=Sat)
+      const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const forecastDays = [];
       const todayIdx = new Date().getDay();
 

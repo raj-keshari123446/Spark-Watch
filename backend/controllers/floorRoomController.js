@@ -1,6 +1,7 @@
 import Floor from "../models/Floor.js";
 import Room from "../models/Room.js";
 import Building from "../models/Building.js";
+import { getManagerBuildingIds, isBuildingAllowedForUser, isBuildingScopedRole } from "../middleware/authMiddleware.js";
 import { sendResponse } from "../utils/apiResponse.js";
 
 // @desc    Get all floors (optionally filter by building)
@@ -8,7 +9,21 @@ import { sendResponse } from "../utils/apiResponse.js";
 export const getFloors = async (req, res, next) => {
   try {
     const { buildingId } = req.query;
-    const query = buildingId ? { building: buildingId } : {};
+    const query = {};
+
+    if (isBuildingScopedRole(req.user)) {
+      const allowedIds = getManagerBuildingIds(req.user);
+      if (buildingId) {
+        if (!isBuildingAllowedForUser(req.user, buildingId)) {
+          return sendResponse(res, 403, false, "Access denied: building is not assigned to you");
+        }
+        query.building = buildingId;
+      } else {
+        query.building = { $in: allowedIds };
+      }
+    } else if (buildingId) {
+      query.building = buildingId;
+    }
 
     const floors = await Floor.find(query).populate("building", "name code").sort({ floorNumber: 1 });
     return sendResponse(res, 200, true, "Floors retrieved", floors);
@@ -25,6 +40,10 @@ export const createFloor = async (req, res, next) => {
 
     if (floorNumber === undefined || !floorName || !building) {
       return sendResponse(res, 400, false, "Please provide floorNumber, floorName and building ID");
+    }
+
+    if (!isBuildingAllowedForUser(req.user, building)) {
+      return sendResponse(res, 403, false, "Access denied: you can only create floors in your assigned building(s)");
     }
 
     const floor = await Floor.create({
@@ -50,7 +69,20 @@ export const getRooms = async (req, res, next) => {
     const { buildingId, floorId, search } = req.query;
     const query = {};
 
-    if (buildingId) query.building = buildingId;
+    if (isBuildingScopedRole(req.user)) {
+      const allowedIds = getManagerBuildingIds(req.user);
+      if (buildingId) {
+        if (!isBuildingAllowedForUser(req.user, buildingId)) {
+          return sendResponse(res, 403, false, "Access denied: building is not assigned to you");
+        }
+        query.building = buildingId;
+      } else {
+        query.building = { $in: allowedIds };
+      }
+    } else if (buildingId) {
+      query.building = buildingId;
+    }
+
     if (floorId) query.floor = floorId;
     if (search) query.roomNumber = { $regex: search, $options: "i" };
 
@@ -73,6 +105,10 @@ export const createRoom = async (req, res, next) => {
 
     if (!roomNumber || !floor || !building) {
       return sendResponse(res, 400, false, "Please provide roomNumber, floor and building IDs");
+    }
+
+    if (!isBuildingAllowedForUser(req.user, building)) {
+      return sendResponse(res, 403, false, "Access denied: you can only create rooms in your assigned building(s)");
     }
 
     const room = await Room.create({

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { PageHeader, Card, StatusBadge } from '../components/ui/Cards';
+import { PageHeader, Card } from '../components/ui/Cards';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { io } from 'socket.io-client';
-import { Radio, Zap, Droplets, Activity, Wifi, ShieldCheck, Play, Square, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Zap, Droplets, Play, Square, AlertTriangle } from 'lucide-react';
 
 export default function LiveMonitoringPage() {
   const { isAdmin, isFacilityManager } = useAuth();
@@ -16,7 +16,6 @@ export default function LiveMonitoringPage() {
   const [recentTicks, setRecentTicks] = useState([]);
   const [activeAlerts, setActiveAlerts] = useState([]);
 
-  // Fetch initial simulator status
   const fetchSimStatus = async () => {
     try {
       const res = await api.get('/simulator/status');
@@ -31,7 +30,6 @@ export default function LiveMonitoringPage() {
   useEffect(() => {
     fetchSimStatus();
 
-    // Connect to Socket.io backend
     const socketUrl = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
     const socket = io(socketUrl, {
       transports: ['websocket', 'polling'],
@@ -50,7 +48,6 @@ export default function LiveMonitoringPage() {
       setSimulatorRunning(data.isRunning);
     });
 
-    // Handle real-time incoming meter reading tick
     socket.on('telemetry-tick', (tick) => {
       setPulse((p) => !p);
 
@@ -104,22 +101,28 @@ export default function LiveMonitoringPage() {
     <div className="space-y-6">
       <PageHeader
         title="Live Monitoring & Meter Simulator"
-        description="Real-time Socket.io telemetry engine. Stream electricity & water sub-meter readings without physical hardware."
+        description="Real-time Socket.io telemetry terminal. Stream electricity & water sub-meter readings without physical hardware."
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {/* Live Socket indicator */}
-            <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
-              <span className={`h-2.5 w-2.5 rounded-full ${socketConnected ? 'bg-emerald-500' : 'bg-rose-500'} ${pulse ? 'scale-125' : 'scale-100'} transition-transform`} />
-              <span>{socketConnected ? 'Socket.io Connected' : 'Reconnecting...'}</span>
+            <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-400">
+              <span
+                className={`h-2.5 w-2.5 rounded-full ${
+                  socketConnected ? 'bg-emerald-400 shadow-xs shadow-emerald-400' : 'bg-rose-500'
+                } ${pulse ? 'scale-125' : 'scale-100'} transition-transform`}
+              />
+              <span className="font-mono text-[11px]">
+                {socketConnected ? 'Socket.io Connected' : 'Reconnecting...'}
+              </span>
             </div>
 
             {/* Simulator Controls */}
-            {(isAdmin || isFacilityManager) && (
-              simulatorRunning ? (
+            {(isAdmin || isFacilityManager) &&
+              (simulatorRunning ? (
                 <button
                   onClick={handleStopSimulator}
                   disabled={simLoading}
-                  className="flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-rose-700 transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-rose-500/20 hover:bg-rose-400 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" />
                   <span>Stop Simulator</span>
@@ -128,32 +131,31 @@ export default function LiveMonitoringPage() {
                 <button
                   onClick={handleStartSimulator}
                   disabled={simLoading}
-                  className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 hover:from-emerald-400 hover:to-teal-400 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   <span>Start Live Simulator</span>
                 </button>
-              )
-            )}
+              ))}
           </div>
         }
       />
 
       {/* Simulator Running Notification Bar */}
       {simulatorRunning && (
-        <div className="flex items-center justify-between rounded-2xl border border-emerald-300 bg-emerald-50/80 p-4 text-xs">
+        <div className="flex items-center justify-between rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs">
           <div className="flex items-center gap-3">
-            <div className="h-3 w-3 rounded-full bg-emerald-500 animate-ping" />
+            <div className="h-3 w-3 rounded-full bg-emerald-400 animate-ping" />
             <div>
-              <span className="font-bold text-emerald-950 block">
+              <span className="font-bold text-emerald-300 block">
                 ⚡ Live Simulator Active — Emitting Real-Time Telemetry Ticks
               </span>
-              <span className="text-emerald-800 text-[11px]">
+              <span className="text-slate-300 text-[11px]">
                 Generating electricity & water meter readings every 3 seconds into MongoDB Atlas and testing anomaly rules.
               </span>
             </div>
           </div>
-          <span className="font-mono text-xs font-bold text-emerald-700 bg-white px-2.5 py-1 rounded-lg border border-emerald-200">
+          <span className="font-mono text-xs font-bold text-emerald-400 bg-[#09101E] px-3 py-1 rounded-lg border border-emerald-500/30 shrink-0">
             3s / Tick
           </span>
         </div>
@@ -162,59 +164,58 @@ export default function LiveMonitoringPage() {
       {/* Live Big Metric Panels */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Electricity live load */}
-        <div className="rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-white p-6 shadow-xs">
+        <div className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/15 via-[#0D1526] to-[#0D1526] p-6 shadow-xl">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400">
                 <Zap className="h-5 w-5" />
               </span>
-              <span className="font-bold text-slate-800 text-sm">Instantaneous Active Grid Load</span>
+              <span className="font-bold text-white text-sm">Instantaneous Active Grid Load</span>
             </div>
-            <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-mono font-bold text-amber-800 animate-pulse">
+            <span className="rounded-md bg-amber-500/20 border border-amber-500/30 px-2.5 py-0.5 text-[10px] font-mono font-bold text-amber-300 animate-pulse">
               LIVE TELEMETRY
             </span>
           </div>
           <div className="mt-6 flex items-baseline gap-2">
-            <span className="text-5xl font-black text-slate-900 font-mono tracking-tight">
+            <span className="text-5xl font-black text-white font-mono tracking-tight tabular-nums">
               {liveKwh}
             </span>
-            <span className="text-slate-500 text-sm font-bold">kW / h</span>
+            <span className="text-amber-400 text-sm font-bold">kW / h</span>
           </div>
-          <div className="mt-4 flex items-center justify-between text-xs text-slate-500 border-t border-amber-100/60 pt-3">
+          <div className="mt-4 flex items-center justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-3">
             <span>Main Institutional Incomer</span>
-            <span className="font-mono text-slate-700">Voltage: ~234 V • PF: 0.94</span>
+            <span className="font-mono text-slate-300">Voltage: ~234 V • PF: 0.94</span>
           </div>
         </div>
 
         {/* Water live flow */}
-        <div className="rounded-2xl border border-sky-200/80 bg-gradient-to-br from-sky-500/10 via-sky-500/5 to-white p-6 shadow-xs">
+        <div className="relative overflow-hidden rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/15 via-[#0D1526] to-[#0D1526] p-6 shadow-xl">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500 text-white shadow-xs">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-500/20 border border-cyan-500/30 text-cyan-400">
                 <Droplets className="h-5 w-5" />
               </span>
-              <span className="font-bold text-slate-800 text-sm">Central Intake & Borewell Flow</span>
+              <span className="font-bold text-white text-sm">Central Intake & Borewell Flow</span>
             </div>
-            <span className="rounded bg-sky-100 px-2 py-0.5 text-xs font-mono font-bold text-sky-800 animate-pulse">
+            <span className="rounded-md bg-cyan-500/20 border border-cyan-500/30 px-2.5 py-0.5 text-[10px] font-mono font-bold text-cyan-300 animate-pulse">
               LIVE TELEMETRY
             </span>
           </div>
           <div className="mt-6 flex items-baseline gap-2">
-            <span className="text-5xl font-black text-slate-900 font-mono tracking-tight">
+            <span className="text-5xl font-black text-white font-mono tracking-tight tabular-nums">
               {liveFlow}
             </span>
-            <span className="text-slate-500 text-sm font-bold">Liters / min</span>
+            <span className="text-cyan-400 text-sm font-bold">Liters / min</span>
           </div>
-          <div className="mt-4 flex items-center justify-between text-xs text-slate-500 border-t border-sky-100/60 pt-3">
+          <div className="mt-4 flex items-center justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-3">
             <span>Central Overhead Sump & Tanks</span>
-            <span className="font-mono text-slate-700">Pressure: 3.2 Bar • Normal</span>
+            <span className="font-mono text-slate-300">Pressure: 3.2 Bar • Normal</span>
           </div>
         </div>
       </div>
 
       {/* Live Stream Table & Anomaly Trigger Feed */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Real-time ticks table */}
         <div className="lg:col-span-2">
           <Card title="Real-Time Telemetry Stream (Socket.IO Ingested)">
             {recentTicks.length === 0 ? (
@@ -226,7 +227,7 @@ export default function LiveMonitoringPage() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-100 bg-slate-50 text-slate-500">
+                  <thead className="border-b border-slate-800 bg-[#09101E] text-slate-400 uppercase text-[10px] tracking-wider">
                     <tr>
                       <th className="py-2.5 px-3">Meter</th>
                       <th className="py-2.5 px-3">Type</th>
@@ -236,25 +237,33 @@ export default function LiveMonitoringPage() {
                       <th className="py-2.5 px-3 text-right">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                  <tbody className="divide-y divide-slate-800/70 text-slate-300">
                     {recentTicks.map((t, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/70 transition-colors">
+                      <tr key={idx} className="hover:bg-[#131E36]/60 transition-colors">
                         <td className="py-2.5 px-3">
-                          <span className="font-bold text-slate-900 block">{t.meterId}</span>
+                          <span className="font-mono font-bold text-white block">{t.meterId}</span>
                           <span className="text-[10px] text-slate-400">{t.meterName}</span>
                         </td>
                         <td className="py-2.5 px-3">
-                          <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                            t.meterType === 'Electricity' ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800'
-                          }`}>
-                            {t.meterType === 'Electricity' ? <Zap className="h-3 w-3" /> : <Droplets className="h-3 w-3" />}
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                              t.meterType === 'Electricity'
+                                ? 'bg-amber-500/15 text-amber-400 border border-amber-500/25'
+                                : 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/25'
+                            }`}
+                          >
+                            {t.meterType === 'Electricity' ? (
+                              <Zap className="h-3 w-3" />
+                            ) : (
+                              <Droplets className="h-3 w-3" />
+                            )}
                             {t.meterType}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 font-mono font-bold text-emerald-600">
+                        <td className="py-2.5 px-3 font-mono font-bold text-emerald-400 tabular-nums">
                           +{t.consumptionDelta} {t.unit}
                         </td>
-                        <td className="py-2.5 px-3 font-mono text-slate-500">
+                        <td className="py-2.5 px-3 font-mono text-slate-300 tabular-nums">
                           {t.readingValue?.toLocaleString()}
                         </td>
                         <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px]">
@@ -262,11 +271,11 @@ export default function LiveMonitoringPage() {
                         </td>
                         <td className="py-2.5 px-3 text-right">
                           {t.isSpike ? (
-                            <span className="rounded bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
+                            <span className="rounded-md bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-extrabold text-rose-400">
                               SPIKE
                             </span>
                           ) : (
-                            <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                            <span className="rounded-md bg-emerald-500/20 border border-emerald-500/35 px-2 py-0.5 text-[10px] font-extrabold text-emerald-400">
                               NORMAL
                             </span>
                           )}
@@ -290,19 +299,20 @@ export default function LiveMonitoringPage() {
             ) : (
               <div className="space-y-3">
                 {activeAlerts.map((a, idx) => (
-                  <div key={idx} className="rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-rose-900 flex items-center gap-1">
-                        <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-3.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-rose-300 flex items-center gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
                         {a.title}
                       </span>
-                      <span className="rounded bg-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-900">
+                      <span className="rounded bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-mono font-bold text-rose-300 shrink-0">
                         {a.alertType}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-slate-700 text-[11px] leading-relaxed">
-                      {a.message}
-                    </p>
+                    <p className="mt-1.5 text-slate-300 text-[11px] leading-relaxed">{a.message}</p>
                   </div>
                 ))}
               </div>

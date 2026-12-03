@@ -1,21 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { PageHeader, StatusBadge } from '../components/ui/Cards';
+import { PageHeader } from '../components/ui/Cards';
+import ModalPortal from '../components/ui/ModalPortal';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { io } from 'socket.io-client';
 import {
-  Activity,
   Plus,
   Upload,
   Download,
   Search,
-  Filter,
   CheckCircle2,
   AlertTriangle,
   FileSpreadsheet,
   Zap,
   Droplets,
   AlertCircle,
-  RefreshCw
+  RefreshCw,
 } from 'lucide-react';
 
 export default function ReadingManagementPage() {
@@ -30,7 +30,6 @@ export default function ReadingManagementPage() {
   const [notification, setNotification] = useState(null);
   const [csvSummary, setCsvSummary] = useState(null);
 
-  // Manual Reading Form
   const [formData, setFormData] = useState({
     meterId: '',
     readingValue: '',
@@ -67,6 +66,36 @@ export default function ReadingManagementPage() {
 
   useEffect(() => {
     loadData();
+
+    const socketUrl = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+    const socket = io(socketUrl, { transports: ['websocket', 'polling'] });
+
+    socket.on('telemetry-tick', (tick) => {
+      setMeters((prev) =>
+        prev.map((m) =>
+          m.meterId === tick.meterId
+            ? { ...m, lastReading: { value: tick.readingValue, timestamp: tick.timestamp } }
+            : m
+        )
+      );
+      setReadings((prev) => [
+        {
+          _id: `live-${tick.meterId}-${Date.now()}-${Math.random()}`,
+          meterId: tick.meterId,
+          meter: { name: tick.meterName },
+          meterType: tick.meterType,
+          readingValue: tick.readingValue,
+          previousReading: Math.max(0, tick.readingValue - tick.consumptionDelta),
+          calculatedConsumption: tick.consumptionDelta,
+          unitOfMeasurement: tick.unit,
+          dateTime: tick.timestamp,
+          isSpike: tick.isSpike,
+        },
+        ...prev.slice(0, 49),
+      ]);
+    });
+
+    return () => socket.disconnect();
   }, []);
 
   const showToast = (msg) => {
@@ -98,9 +127,11 @@ export default function ReadingManagementPage() {
 
       if (res.data?.success) {
         if (res.data.data?.triggeredAlert) {
-          showToast(`Reading recorded! Alert generated: Consumption exceeded threshold.`);
+          showToast('Reading recorded! Alert generated: Consumption exceeded threshold.');
         } else {
-          showToast(`Reading recorded successfully! Consumption: ${res.data.data.reading.calculatedConsumption} ${res.data.data.reading.unitOfMeasurement}`);
+          showToast(
+            `Reading recorded successfully! Consumption: ${res.data.data.reading.calculatedConsumption} ${res.data.data.reading.unitOfMeasurement}`
+          );
         }
         setShowAddModal(false);
         loadData();
@@ -112,7 +143,7 @@ export default function ReadingManagementPage() {
 
   // Download Dynamic Sample CSV Template based on current meters in DB
   const handleDownloadTemplate = () => {
-    let csvContent = "meterId,readingValue,dateTime,voltage,current,powerFactor,flowRate,pressure\n";
+    let csvContent = 'meterId,readingValue,dateTime,voltage,current,powerFactor,flowRate,pressure\n';
 
     if (meters && meters.length > 0) {
       meters.forEach((m) => {
@@ -125,8 +156,8 @@ export default function ReadingManagementPage() {
         }
       });
     } else {
-      csvContent += "EM-101,84800,2026-11-29T18:00:00,415,64,0.96,,\n";
-      csvContent += "WM-201,900500,2026-11-29T18:00:00,,,,175,3.2\n";
+      csvContent += 'EM-101,84800,2026-11-29T18:00:00,415,64,0.96,,\n';
+      csvContent += 'WM-201,900500,2026-11-29T18:00:00,,,,175,3.2\n';
     }
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -154,7 +185,6 @@ export default function ReadingManagementPage() {
           return;
         }
 
-        // Extract headers and sanitize (remove quotes, carriage returns and spaces)
         const headers = lines[0].split(',').map((h) => h.trim().replace(/^["']|["']$/g, ''));
         const rows = [];
 
@@ -185,7 +215,9 @@ export default function ReadingManagementPage() {
   };
 
   const filteredReadings = readings.filter((r) => {
-    const matchesSearch = r.meterId?.toLowerCase().includes(searchTerm.toLowerCase()) || r.meter?.name?.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearch =
+      r.meterId?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      r.meter?.name?.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = selectedType === 'All' || r.meterType === selectedType;
     return matchesSearch && matchesType;
   });
@@ -193,23 +225,23 @@ export default function ReadingManagementPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Meter Readings & CSV Ingestion"
+        title="Meter Readings & CSV Ingestion Ledger"
         description="Validated meter cumulative readings, delta consumption calculations, spike detection and bulk CSV imports (MongoDB Connected)."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={loadData}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0D1526] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-slate-700 hover:bg-[#131E36] cursor-pointer"
               title="Refresh readings table"
             >
-              <RefreshCw className={`h-4 w-4 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 text-emerald-400 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh Table</span>
             </button>
             <button
               onClick={handleDownloadTemplate}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0D1526] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-emerald-500/40 hover:bg-[#131E36] cursor-pointer"
             >
-              <Download className="h-4 w-4 text-emerald-600" />
+              <Download className="h-4 w-4 text-emerald-400" />
               <span>Sample CSV Template</span>
             </button>
             {(isAdmin || isFacilityManager) && (
@@ -219,7 +251,7 @@ export default function ReadingManagementPage() {
                     setCsvSummary(null);
                     setShowCsvModal(true);
                   }}
-                  className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
                 >
                   <Upload className="h-4 w-4" />
                   <span>Import CSV File</span>
@@ -229,7 +261,7 @@ export default function ReadingManagementPage() {
                     setFormError('');
                     setShowAddModal(true);
                   }}
-                  className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 cursor-pointer"
+                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 hover:from-emerald-400 hover:to-teal-400 cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Add Reading Manually</span>
@@ -241,22 +273,22 @@ export default function ReadingManagementPage() {
       />
 
       {notification && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 p-3 text-xs font-bold text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
           <span>{notification}</span>
         </div>
       )}
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-100 bg-white p-4 shadow-xs">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-800/85 bg-[#0D1526] p-4 shadow-lg">
         <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
           <input
             type="text"
             placeholder="Search by meter ID or meter name..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-10 pr-4 text-xs sm:text-sm text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none"
+            className="w-full rounded-xl border border-slate-800 bg-[#131E36]/80 py-2 pl-10 pr-4 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-emerald-500/60 focus:outline-none"
           />
         </div>
 
@@ -267,8 +299,8 @@ export default function ReadingManagementPage() {
               onClick={() => setSelectedType(type)}
               className={`rounded-xl px-3.5 py-1.5 font-semibold transition-all cursor-pointer ${
                 selectedType === type
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                  ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                  : 'bg-[#131E36] text-slate-400 border border-slate-800 hover:text-white'
               }`}
             >
               {type}
@@ -278,10 +310,10 @@ export default function ReadingManagementPage() {
       </div>
 
       {/* Readings Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-slate-800/85 bg-[#0D1526] shadow-xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-100 bg-slate-50/75 text-slate-500">
+            <thead className="border-b border-slate-800 bg-[#09101E] text-slate-400 uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="px-6 py-3.5 font-semibold">Meter ID & Name</th>
                 <th className="px-6 py-3.5 font-semibold">Type</th>
@@ -292,54 +324,60 @@ export default function ReadingManagementPage() {
                 <th className="px-6 py-3.5 font-semibold">Status / Spike</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
+            <tbody className="divide-y divide-slate-800/70 text-slate-300">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">Loading readings...</td>
+                  <td colSpan={7} className="p-8 text-center text-slate-500">Loading readings...</td>
                 </tr>
               ) : filteredReadings.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">No readings found in database.</td>
+                  <td colSpan={7} className="p-8 text-center text-slate-500">No readings found in database.</td>
                 </tr>
               ) : (
                 filteredReadings.map((r) => (
-                  <tr key={r._id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr key={r._id} className="hover:bg-[#131E36]/60 transition-colors">
                     <td className="px-6 py-4">
-                      <span className="font-mono font-bold text-slate-900 block">{r.meterId}</span>
+                      <span className="font-mono font-bold text-white block">{r.meterId}</span>
                       <span className="text-[11px] text-slate-400">{r.meter?.name || 'Smart Meter'}</span>
                     </td>
                     <td className="px-6 py-4">
-                      <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                          r.meterType === 'Electricity'
+                            ? 'bg-amber-500/15 text-amber-400 border border-amber-500/25'
+                            : 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/25'
+                        }`}
+                      >
                         {r.meterType === 'Electricity' ? (
-                          <Zap className="h-3.5 w-3.5 text-amber-500" />
+                          <Zap className="h-3 w-3" />
                         ) : (
-                          <Droplets className="h-3.5 w-3.5 text-sky-500" />
+                          <Droplets className="h-3 w-3" />
                         )}
                         {r.meterType}
                       </span>
                     </td>
-                    <td className="px-6 py-4 font-extrabold text-slate-900">
+                    <td className="px-6 py-4 font-mono font-bold text-white tabular-nums">
                       {r.readingValue?.toLocaleString()} {r.unitOfMeasurement}
                     </td>
-                    <td className="px-6 py-4 text-slate-500">
+                    <td className="px-6 py-4 font-mono text-slate-400 tabular-nums">
                       {r.previousReading?.toLocaleString() || 0} {r.unitOfMeasurement}
                     </td>
                     <td className="px-6 py-4">
-                      <span className="font-black text-emerald-700 text-sm">
+                      <span className="font-mono font-bold text-emerald-400 text-sm tabular-nums">
                         +{r.calculatedConsumption} {r.unitOfMeasurement}
                       </span>
                     </td>
-                    <td className="px-6 py-4 font-mono text-[11px] text-slate-500">
+                    <td className="px-6 py-4 font-mono text-[11px] text-slate-400">
                       {new Date(r.dateTime).toLocaleString()}
                     </td>
                     <td className="px-6 py-4">
                       {r.isSpike ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 border border-rose-200">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-400 border border-rose-500/30">
                           <AlertTriangle className="h-3 w-3" />
                           <span>Spike Detected</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400 border border-emerald-500/30">
                           <span>Normal</span>
                         </span>
                       )}
@@ -354,26 +392,26 @@ export default function ReadingManagementPage() {
 
       {/* Manual Reading Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-slate-900">Add Meter Reading Manually</h3>
-            <p className="text-xs text-slate-500 mt-1">Validation automatically prevents decreasing or negative values.</p>
+        <ModalPortal onClose={() => setShowAddModal(false)}>
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-800 bg-[#0D1526] p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-white">Add Meter Reading Manually</h3>
+            <p className="text-xs text-slate-400 mt-1">Validation automatically prevents decreasing or negative values.</p>
 
             {formError && (
-              <div className="mt-3 flex items-center gap-2 rounded-xl bg-rose-50 p-2.5 text-xs text-rose-700 border border-rose-200">
-                <AlertCircle className="h-4 w-4 shrink-0" />
+              <div className="mt-3 flex items-center gap-2 rounded-xl bg-rose-500/15 p-2.5 text-xs text-rose-300 border border-rose-500/35">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
                 <span>{formError}</span>
               </div>
             )}
 
             <form onSubmit={handleCreateReading} className="mt-4 space-y-3.5 text-xs">
               <div>
-                <label className="font-semibold text-slate-700">Select Meter</label>
+                <label className="font-semibold text-slate-300">Select Meter</label>
                 <select
                   required
                   value={formData.meterId}
                   onChange={(e) => setFormData({ ...formData, meterId: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-sm font-mono"
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131E36] p-2.5 text-sm font-mono text-white"
                 >
                   {meters.map((m) => (
                     <option key={m._id} value={m.meterId}>
@@ -384,7 +422,7 @@ export default function ReadingManagementPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700">
+                <label className="font-semibold text-slate-300">
                   New Cumulative Reading Value (must be &ge; previous reading)
                 </label>
                 <input
@@ -394,67 +432,69 @@ export default function ReadingManagementPage() {
                   value={formData.readingValue}
                   onChange={(e) => setFormData({ ...formData, readingValue: e.target.value })}
                   placeholder="e.g. 84800"
-                  className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-sm font-bold text-slate-900"
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131E36] p-2.5 text-sm font-mono font-bold text-white"
                 />
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700">Reading Timestamp</label>
+                <label className="font-semibold text-slate-300">Reading Timestamp</label>
                 <input
                   type="datetime-local"
                   required
                   value={formData.dateTime}
                   onChange={(e) => setFormData({ ...formData, dateTime: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-sm"
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-[#131E36] p-2.5 text-sm font-mono text-white"
                 />
               </div>
 
-              <div className="mt-5 flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="mt-5 flex justify-end gap-2 pt-3 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                  className="rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-2 text-xs font-bold text-slate-950 hover:from-emerald-400 hover:to-teal-400 cursor-pointer"
                 >
                   Record & Calculate
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* CSV Import Modal */}
       {showCsvModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-slate-900">Bulk Import Meter Readings via CSV</h3>
-            <p className="text-xs text-slate-500 mt-1">Upload a CSV file with columns: <code>meterId, readingValue, dateTime</code></p>
+        <ModalPortal onClose={() => setShowCsvModal(false)}>
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-800 bg-[#0D1526] p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-white">Bulk Import Meter Readings via CSV</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Upload a CSV file with columns: <code className="text-emerald-400">meterId, readingValue, dateTime</code>
+            </p>
 
-            <div className="mt-4 rounded-xl border-2 border-dashed border-slate-200 p-6 text-center">
-              <FileSpreadsheet className="mx-auto h-8 w-8 text-emerald-600 mb-2" />
-              <p className="text-xs font-semibold text-slate-700">Choose your CSV file</p>
+            <div className="mt-4 rounded-xl border-2 border-dashed border-slate-700 bg-[#09101E] p-6 text-center hover:border-emerald-500/40 transition-colors">
+              <FileSpreadsheet className="mx-auto h-8 w-8 text-emerald-400 mb-2" />
+              <p className="text-xs font-semibold text-slate-200">Choose your CSV file</p>
               <input
                 type="file"
                 accept=".csv"
                 onChange={handleCsvFileUpload}
-                className="mt-2 text-xs text-slate-500"
+                className="mt-3 text-xs text-slate-400 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-500/20 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-emerald-300 hover:file:bg-emerald-500/30 cursor-pointer"
               />
             </div>
 
             {csvSummary && (
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
-                <h4 className="font-bold text-slate-800">Import Summary:</h4>
-                <p className="mt-1 text-emerald-700 font-semibold">
+              <div className="mt-4 rounded-xl border border-slate-800 bg-[#09101E] p-3.5 text-xs">
+                <h4 className="font-bold text-white">Import Summary:</h4>
+                <p className="mt-1 text-emerald-400 font-semibold">
                   ✅ Successfully imported: {csvSummary.successCount} rows
                 </p>
                 {csvSummary.failedCount > 0 && (
-                  <div className="mt-2 text-rose-700">
+                  <div className="mt-2 text-rose-400">
                     <p className="font-semibold">⚠️ Failed rows ({csvSummary.failedCount}):</p>
                     <ul className="mt-1 list-disc list-inside space-y-0.5 text-[11px]">
                       {csvSummary.errors.map((err, i) => (
@@ -466,17 +506,17 @@ export default function ReadingManagementPage() {
               </div>
             )}
 
-            <div className="mt-5 flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="mt-5 flex justify-end gap-2 pt-3 border-t border-slate-800">
               <button
                 type="button"
                 onClick={() => setShowCsvModal(false)}
-                className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
               >
                 Close
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

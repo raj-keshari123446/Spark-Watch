@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 
 // Layout
@@ -25,6 +26,7 @@ import LiveMonitoringPage from './pages/LiveMonitoringPage';
 import UsageForecastPage from './pages/UsageForecastPage';
 import UserManagementPage from './pages/UserManagementPage';
 import ProfileAndSettingsPage from './pages/ProfileAndSettingsPage';
+import ResidentDashboardPage from './pages/ResidentDashboardPage';
 
 // Smart Home redirection based on logged-in role
 function RoleBasedHome() {
@@ -35,7 +37,7 @@ function RoleBasedHome() {
 
   if (user?.role === 'Admin') return <Navigate to="/dashboard" replace />;
   if (user?.role === 'Facility Manager') return <Navigate to="/buildings" replace />;
-  return <Navigate to="/live-monitoring" replace />; // Resident
+  return <Navigate to="/resident-dashboard" replace />; // Resident
 }
 
 function AppRoutes() {
@@ -156,6 +158,16 @@ function AppRoutes() {
           }
         />
 
+        {/* Resident Exclusive Dashboard */}
+        <Route
+          path="/resident-dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['Resident']}>
+              <ResidentDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+
         {/* All Roles (Admin, Facility Manager, Resident) */}
         <Route path="/live-monitoring" element={<LiveMonitoringPage />} />
         <Route path="/targets" element={<SavingTargetsPage />} />
@@ -171,10 +183,12 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

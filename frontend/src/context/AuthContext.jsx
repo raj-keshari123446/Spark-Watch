@@ -29,8 +29,10 @@ export const AuthProvider = ({ children }) => {
     fetchUser();
   }, []);
 
-  const login = async (email, password, loginRole) => {
-    const res = await api.post('/auth/login', { email, password, loginRole });
+  const login = async (email, password, loginRole, buildingId) => {
+    const payload = { email, password, loginRole };
+    if (buildingId) payload.buildingId = buildingId;
+    const res = await api.post('/auth/login', payload);
     if (res.data && res.data.success) {
       const { token, ...userData } = res.data.data;
       setToken(token);

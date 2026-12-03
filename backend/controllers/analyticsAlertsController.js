@@ -2,6 +2,7 @@ import Alert from "../models/Alert.js";
 import SavingTarget from "../models/SavingTarget.js";
 import EcoChallenge from "../models/EcoChallenge.js";
 import Notification from "../models/Notification.js";
+import { getManagerBuildingIds, isBuildingAllowedForUser, isBuildingScopedRole } from "../middleware/authMiddleware.js";
 import { sendResponse } from "../utils/apiResponse.js";
 
 // === ALERTS CONTROLLERS ===
@@ -12,6 +13,10 @@ export const getAlerts = async (req, res, next) => {
     if (status) query.status = status;
     if (alertType) query.alertType = alertType;
     if (category) query.category = category;
+
+    if (isBuildingScopedRole(req.user)) {
+      query.building = { $in: getManagerBuildingIds(req.user) };
+    }
 
     const alerts = await Alert.find(query)
       .populate("meter", "meterId name meterType")
@@ -27,6 +32,15 @@ export const getAlerts = async (req, res, next) => {
 export const updateAlertStatus = async (req, res, next) => {
   try {
     const { status } = req.body;
+    const existingAlert = await Alert.findById(req.params.id);
+    if (!existingAlert) {
+      return sendResponse(res, 404, false, "Alert not found");
+    }
+
+    if (!isBuildingAllowedForUser(req.user, existingAlert.building)) {
+      return sendResponse(res, 403, false, "Access denied: alert belongs to an unassigned building");
+    }
+
     const alert = await Alert.findByIdAndUpdate(
       req.params.id,
       {
@@ -37,10 +51,6 @@ export const updateAlertStatus = async (req, res, next) => {
       { new: true }
     );
 
-    if (!alert) {
-      return sendResponse(res, 404, false, "Alert not found");
-    }
-
     return sendResponse(res, 200, true, "Alert status updated", alert);
   } catch (error) {
     next(error);
@@ -50,7 +60,13 @@ export const updateAlertStatus = async (req, res, next) => {
 // === SAVING TARGETS CONTROLLERS ===
 export const getSavingTargets = async (req, res, next) => {
   try {
-    const targets = await SavingTarget.find()
+    const query = {};
+    if (isBuildingScopedRole(req.user)) {
+      const allowedIds = getManagerBuildingIds(req.user);
+      query.$or = [{ building: { $in: allowedIds } }, { building: null }];
+    }
+
+    const targets = await SavingTarget.find(query)
       .populate("building", "name code")
       .sort({ createdAt: -1 });
 
@@ -62,6 +78,15 @@ export const getSavingTargets = async (req, res, next) => {
 
 export const createSavingTarget = async (req, res, next) => {
   try {
+    if (req.user?.role === "Facility Manager" && !isBuildingAllowedForUser(req.user, req.body.building)) {
+      return sendResponse(
+        res,
+        403,
+        false,
+        "Access denied: you can only create saving targets for your assigned building(s)"
+      );
+    }
+
     const target = await SavingTarget.create({
       ...req.body,
       createdBy: req.user?._id,

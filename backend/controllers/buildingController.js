@@ -1,6 +1,7 @@
 import Building from "../models/Building.js";
 import Floor from "../models/Floor.js";
 import Room from "../models/Room.js";
+import { getManagerBuildingIds, isBuildingAllowedForUser, isBuildingScopedRole } from "../middleware/authMiddleware.js";
 import { sendResponse } from "../utils/apiResponse.js";
 
 // @desc    Get all buildings with optional search and pagination
@@ -10,6 +11,10 @@ export const getBuildings = async (req, res, next) => {
   try {
     const { search, category, page = 1, limit = 10 } = req.query;
     const query = {};
+
+    if (isBuildingScopedRole(req.user)) {
+      query._id = { $in: getManagerBuildingIds(req.user) };
+    }
 
     if (search) {
       query.$or = [
@@ -47,6 +52,10 @@ export const getBuildingById = async (req, res, next) => {
     const building = await Building.findById(req.params.id);
     if (!building) {
       return sendResponse(res, 404, false, "Building not found");
+    }
+
+    if (!isBuildingAllowedForUser(req.user, building._id)) {
+      return sendResponse(res, 403, false, "Access denied: this building is not assigned to you");
     }
 
     const floors = await Floor.find({ building: building._id }).populate("rooms");

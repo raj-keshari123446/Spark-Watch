@@ -7,7 +7,7 @@ export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-slate-50 text-slate-800">
+    <div className="flex h-screen w-full overflow-hidden bg-[#060B14] bg-trading-grid text-slate-100">
       {/* Sidebar navigation */}
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
@@ -17,8 +17,8 @@ export default function AppLayout() {
         <Navbar onMenuClick={() => setSidebarOpen(true)} />
 
         {/* Scrollable Page Outlet */}
-        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
-          <div className="mx-auto max-w-7xl">
+        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-7 sm:py-7">
+          <div className="mx-auto max-w-[1440px] animate-terminal-in">
             <Outlet />
           </div>
         </main>

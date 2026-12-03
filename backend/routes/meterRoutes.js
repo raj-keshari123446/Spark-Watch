@@ -5,16 +5,16 @@ import {
   createMeter,
   updateMeter,
 } from "../controllers/meterController.js";
-import { protect, authorize } from "../middleware/authMiddleware.js";
+import { protect, authorize, optionalProtect } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
 router.route("/")
-  .get(getMeters)
+  .get(optionalProtect, getMeters)
   .post(protect, authorize("Admin", "Facility Manager"), createMeter);
 
 router.route("/:id")
-  .get(getMeterById)
+  .get(optionalProtect, getMeterById)
   .put(protect, authorize("Admin", "Facility Manager"), updateMeter);
 
 export default router;

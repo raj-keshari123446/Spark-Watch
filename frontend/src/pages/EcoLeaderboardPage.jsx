@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { PageHeader, Card } from '../components/ui/Cards';
+import { PageHeader, SkeletonGrid } from '../components/ui/Cards';
 import api from '../services/api';
-import { Trophy, Medal, Award, Flame, Star, Sparkles, Building2, TrendingDown } from 'lucide-react';
+import { Trophy, Sparkles, Building2, TrendingDown } from 'lucide-react';
 
 export default function EcoLeaderboardPage() {
   const [loading, setLoading] = useState(true);
@@ -33,52 +33,62 @@ export default function EcoLeaderboardPage() {
         title="Eco Campus Leaderboard & Competitions"
         description="Gamified sustainability ranking between hostels, academic blocks and dining messes comparing month-on-month conservation."
         actions={
-          <div className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-1.5 text-xs font-bold text-amber-900">
-            <Trophy className="h-4 w-4 text-amber-600" />
+          <div className="flex items-center gap-2 rounded-xl bg-amber-500/15 border border-amber-500/35 px-3.5 py-2 text-xs font-bold text-amber-300">
+            <Trophy className="h-4 w-4 text-amber-400" />
             <span>{data?.competitionMonth || 'Current Month'} League</span>
           </div>
         }
       />
 
       {/* Top 3 podium highlight */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {topThree.map((item, idx) => {
-          const borders = [
-            'border-amber-300 bg-amber-50/40',
-            'border-slate-300 bg-slate-50/60',
-            'border-orange-300 bg-orange-50/30',
-          ];
+      {loading ? (
+        <SkeletonGrid count={3} />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {topThree.map((item, idx) => {
+            const borders = [
+              'border-amber-500/45 bg-gradient-to-b from-amber-500/15 to-[#0D1526] shadow-amber-500/10',
+              'border-slate-500/45 bg-gradient-to-b from-slate-500/15 to-[#0D1526]',
+              'border-orange-500/45 bg-gradient-to-b from-orange-500/15 to-[#0D1526]',
+            ];
 
-          return (
-            <div key={item.id} className={`rounded-2xl border p-6 text-center ${borders[idx]} shadow-sm transition-all hover:scale-[1.01]`}>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 block">
-                {item.podium}
-              </span>
-              <h3 className="mt-2 text-lg font-bold text-slate-900">{item.name}</h3>
-              <span className="text-[11px] font-mono text-slate-400 block">{item.code} • {item.category}</span>
+            return (
+              <div
+                key={item.id}
+                className={`rounded-2xl border p-6 text-center ${borders[idx]} shadow-xl transition-all hover:-translate-y-0.5`}
+              >
+                <span className="text-xs font-extrabold uppercase tracking-widest text-slate-300 block">
+                  {item.podium}
+                </span>
+                <h3 className="mt-2.5 text-lg font-bold text-white">{item.name}</h3>
+                <span className="text-[11px] font-mono text-slate-400 block mt-0.5">
+                  {item.code} • {item.category}
+                </span>
 
-              <div className="my-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                <span>{item.reductionText} Consumption</span>
+                <div className="my-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3.5 py-1 text-xs font-bold text-emerald-400">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span className="font-mono">{item.reductionText} Consumption</span>
+                </div>
+
+                <p className="text-xs text-slate-400">
+                  Sustainability Score:{' '}
+                  <strong className="text-white text-sm font-mono">{item.score}/100</strong>
+                </p>
+
+                <div className="mt-4 pt-3 border-t border-slate-800 text-xs font-bold text-slate-200">
+                  {item.badge}
+                </div>
               </div>
-
-              <p className="text-xs text-slate-500">
-                Sustainability Score: <strong className="text-slate-900 text-sm font-mono">{item.score}/100</strong>
-              </p>
-
-              <div className="mt-4 pt-3 border-t border-slate-200/60 text-xs font-bold text-slate-700">
-                {item.badge}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Full Leaderboard Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-slate-800/85 bg-[#0D1526] shadow-xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-100 bg-slate-50/75 text-slate-500">
+            <thead className="border-b border-slate-800 bg-[#09101E] text-slate-400 uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="px-6 py-3.5 font-semibold">Rank</th>
                 <th className="px-6 py-3.5 font-semibold">Facility / Hostel Block</th>
@@ -89,49 +99,49 @@ export default function EcoLeaderboardPage() {
                 <th className="px-6 py-3.5 font-semibold text-right">Position</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
+            <tbody className="divide-y divide-slate-800/70 text-slate-300">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="text-center py-8 text-slate-400">Loading rankings from MongoDB...</td>
+                  <td colSpan="7" className="text-center py-8 text-slate-500">Loading rankings from MongoDB...</td>
                 </tr>
               ) : data?.leaderboard?.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="text-center py-8 text-slate-400">No building data available.</td>
+                  <td colSpan="7" className="text-center py-8 text-slate-500">No building data available.</td>
                 </tr>
               ) : (
                 data?.leaderboard?.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-6 py-4 font-mono font-bold text-slate-900">
+                  <tr key={item.id} className="hover:bg-[#131E36]/60 transition-colors">
+                    <td className="px-6 py-4 font-mono font-bold text-white">
                       {item.rank <= 3 ? item.podium.split(' ')[0] : `#${item.rank}`}
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 font-bold text-xs">
                           <Building2 className="h-4 w-4" />
                         </div>
                         <div>
-                          <span className="font-bold text-slate-900 block">{item.name}</span>
+                          <span className="font-bold text-white block">{item.name}</span>
                           <span className="text-[11px] text-slate-400 font-mono">{item.code}</span>
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-slate-600 font-medium">{item.category}</td>
+                    <td className="px-6 py-4 text-slate-300 font-medium">{item.category}</td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 font-mono">{item.score}</span>
-                        <div className="h-1.5 w-16 rounded-full bg-slate-100 overflow-hidden">
-                          <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${item.score}%` }} />
+                        <span className="font-bold text-emerald-400 font-mono">{item.score}</span>
+                        <div className="h-1.5 w-16 rounded-full bg-slate-800 overflow-hidden">
+                          <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${item.score}%` }} />
                         </div>
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.5 font-mono text-xs font-bold text-emerald-400">
                         <TrendingDown className="h-3 w-3" />
                         {item.reductionText}
                       </span>
                     </td>
-                    <td className="px-6 py-4 font-medium text-slate-700">{item.badge}</td>
-                    <td className="px-6 py-4 text-right font-bold text-slate-800">
+                    <td className="px-6 py-4 font-medium text-slate-200">{item.badge}</td>
+                    <td className="px-6 py-4 text-right font-bold text-white font-mono">
                       {item.podium}
                     </td>
                   </tr>

@@ -21,7 +21,10 @@ router.get("/", protect, authorize("Admin"), async (req, res, next) => {
       query.role = role;
     }
 
-    const users = await User.find(query).populate("assignedBuilding", "name code").sort({ createdAt: -1 });
+    const users = await User.find(query)
+      .populate("assignedBuilding", "name code")
+      .populate("assignedBuildings", "name code")
+      .sort({ createdAt: -1 });
     return sendResponse(res, 200, true, "Users list retrieved", users);
   } catch (error) {
     next(error);
@@ -32,12 +35,31 @@ router.get("/", protect, authorize("Admin"), async (req, res, next) => {
 // @route   PUT /api/users/:id
 router.put("/:id", protect, authorize("Admin"), async (req, res, next) => {
   try {
-    const { role, status, department, assignedBuilding } = req.body;
+    const { role, status, department, assignedBuilding, assignedBuildings } = req.body;
+    const updatePayload = {};
+    if (role !== undefined) updatePayload.role = role;
+    if (status !== undefined) updatePayload.status = status;
+    if (department !== undefined) updatePayload.department = department;
+
+    if (assignedBuildings !== undefined || assignedBuilding !== undefined) {
+      let list = [];
+      if (Array.isArray(assignedBuildings)) {
+        list = assignedBuildings.filter(Boolean).map((id) => String(id._id || id));
+      } else if (assignedBuilding) {
+        list = [String(assignedBuilding._id || assignedBuilding)];
+      }
+      const unique = [...new Set(list)];
+      updatePayload.assignedBuildings = unique;
+      updatePayload.assignedBuilding = unique[0] || null;
+    }
+
     const user = await User.findByIdAndUpdate(
       req.params.id,
-      { role, status, department, assignedBuilding },
+      updatePayload,
       { new: true, runValidators: true }
-    );
+    )
+      .populate("assignedBuilding", "name code")
+      .populate("assignedBuildings", "name code");
     if (!user) {
       return sendResponse(res, 404, false, "User not found");
     }

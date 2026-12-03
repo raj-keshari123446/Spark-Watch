@@ -44,6 +44,12 @@ const userSchema = new mongoose.Schema(
       ref: "Building",
       default: null,
     },
+    assignedBuildings: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Building",
+      },
+    ],
     phone: {
       type: String,
       trim: true,

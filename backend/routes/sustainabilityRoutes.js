@@ -16,18 +16,18 @@ import {
   getUsageForecast,
 } from "../controllers/advancedFeaturesController.js";
 import { simulator } from "../services/simulatorService.js";
-import { protect, authorize } from "../middleware/authMiddleware.js";
+import { protect, authorize, optionalProtect } from "../middleware/authMiddleware.js";
 import { sendResponse } from "../utils/apiResponse.js";
 
 const router = express.Router();
 
 // === ALERTS & ANOMALIES ===
-router.get("/alerts", getAlerts);
+router.get("/alerts", optionalProtect, getAlerts);
 router.put("/alerts/:id", protect, authorize("Admin", "Facility Manager"), updateAlertStatus);
 
 // === SAVING TARGETS ===
 router.route("/targets")
-  .get(getSavingTargets)
+  .get(optionalProtect, getSavingTargets)
   .post(protect, authorize("Admin", "Facility Manager"), createSavingTarget);
 
 // === ADVANCED FEATURE 2: TARIFF & BILL ESTIMATOR ===

@@ -5,16 +5,16 @@ import {
   getRooms,
   createRoom,
 } from "../controllers/floorRoomController.js";
-import { protect, authorize } from "../middleware/authMiddleware.js";
+import { protect, authorize, optionalProtect } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
 router.route("/floors")
-  .get(getFloors)
+  .get(optionalProtect, getFloors)
   .post(protect, authorize("Admin", "Facility Manager"), createFloor);
 
 router.route("/rooms")
-  .get(getRooms)
+  .get(optionalProtect, getRooms)
   .post(protect, authorize("Admin", "Facility Manager"), createRoom);
 
 export default router;
